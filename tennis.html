@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classic Tennis Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #2c3e50;
+            font-family: Arial, sans-serif;
+        }
+
+        .game-container {
+            position: relative;
+            border: 2px solid #fff;
+            background-color: #27ae60;
+        }
+
+        #gameCanvas {
+            display: block;
+            background-color: #27ae60;
+        }
+
+        .score {
+            position: absolute;
+            top: 20px;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .score-left {
+            left: 50px;
+        }
+
+        .score-right {
+            right: 50px;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: -60px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-size: 14px;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 32px;
+            font-weight: bold;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        <div class="score score-left" id="leftScore">0</div>
+        <div class="score score-right" id="rightScore">0</div>
+        <div class="controls">
+            左プレイヤー: W/S キー | 右プレイヤー: ↑/↓ キー | スペースキー: ゲーム開始/一時停止
+        </div>
+        <div class="game-over" id="gameOver">
+            <div id="winner"></div>
+            <div style="font-size: 16px; margin-top: 10px;">スペースキーで再スタート</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const leftScoreElement = document.getElementById('leftScore');
+        const rightScoreElement = document.getElementById('rightScore');
+        const gameOverElement = document.getElementById('gameOver');
+        const winnerElement = document.getElementById('winner');
+
+        // ゲーム状態
+        let gameRunning = false;
+        let gameOver = false;
+
+        // パドル設定
+        const paddleWidth = 10;
+        const paddleHeight = 80;
+        const paddleSpeed = 6;
+
+        // 左パドル
+        const leftPaddle = {
+            x: 10,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            dy: 0
+        };
+
+        // 右パドル
+        const rightPaddle = {
+            x: canvas.width - paddleWidth - 10,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            dy: 0
+        };
+
+        // ボール設定
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 8,
+            dx: 5,
+            dy: 3
+        };
+
+        // スコア
+        let leftScore = 0;
+        let rightScore = 0;
+
+        // キー入力状態
+        const keys = {};
+
+        // イベントリスナー
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            
+            if (e.key === ' ') {
+                e.preventDefault();
+                if (gameOver) {
+                    resetGame();
+                } else {
+                    gameRunning = !gameRunning;
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        // パドルの移動処理
+        function updatePaddles() {
+            // 左パドル (W/S キー)
+            if (keys['w'] || keys['W']) {
+                leftPaddle.dy = -paddleSpeed;
+            } else if (keys['s'] || keys['S']) {
+                leftPaddle.dy = paddleSpeed;
+            } else {
+                leftPaddle.dy = 0;
+            }
+
+            // 右パドル (矢印キー)
+            if (keys['ArrowUp']) {
+                rightPaddle.dy = -paddleSpeed;
+            } else if (keys['ArrowDown']) {
+                rightPaddle.dy = paddleSpeed;
+            } else {
+                rightPaddle.dy = 0;
+            }
+
+            // パドルの位置更新と境界チェック
+            leftPaddle.y += leftPaddle.dy;
+            rightPaddle.y += rightPaddle.dy;
+
+            // 境界内に収める
+            leftPaddle.y = Math.max(0, Math.min(canvas.height - paddleHeight, leftPaddle.y));
+            rightPaddle.y = Math.max(0, Math.min(canvas.height - paddleHeight, rightPaddle.y));
+        }
+
+        // ボールの移動処理
+        function updateBall() {
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+
+            // 上下の壁との衝突
+            if (ball.y - ball.radius <= 0 || ball.y + ball.radius >= canvas.height) {
+                ball.dy = -ball.dy;
+            }
+
+            // パドルとの衝突判定
+            // 左パドルとの衝突
+            if (ball.x - ball.radius <= leftPaddle.x + leftPaddle.width &&
+                ball.x + ball.radius >= leftPaddle.x &&
+                ball.y - ball.radius <= leftPaddle.y + leftPaddle.height &&
+                ball.y + ball.radius >= leftPaddle.y) {
+                
+                if (ball.dx < 0) { // ボールが左に向かっている場合のみ
+                    ball.dx = -ball.dx;
+                    // パドルの中央からの距離に応じてボールの角度を変更
+                    const hitPos = (ball.y - (leftPaddle.y + leftPaddle.height / 2)) / (leftPaddle.height / 2);
+                    ball.dy = hitPos * 4;
+                }
+            }
+
+            // 右パドルとの衝突
+            if (ball.x + ball.radius >= rightPaddle.x &&
+                ball.x - ball.radius <= rightPaddle.x + rightPaddle.width &&
+                ball.y - ball.radius <= rightPaddle.y + rightPaddle.height &&
+                ball.y + ball.radius >= rightPaddle.y) {
+                
+                if (ball.dx > 0) { // ボールが右に向かっている場合のみ
+                    ball.dx = -ball.dx;
+                    // パドルの中央からの距離に応じてボールの角度を変更
+                    const hitPos = (ball.y - (rightPaddle.y + rightPaddle.height / 2)) / (rightPaddle.height / 2);
+                    ball.dy = hitPos * 4;
+                }
+            }
+
+            // 得点判定
+            if (ball.x < 0) {
+                rightScore++;
+                resetBall();
+                checkWinner();
+            } else if (ball.x > canvas.width) {
+                leftScore++;
+                resetBall();
+                checkWinner();
+            }
+        }
+
+        // ボールをリセット
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.dx = Math.random() > 0.5 ? 5 : -5;
+            ball.dy = (Math.random() - 0.5) * 6;
+        }
+
+        // 勝者判定
+        function checkWinner() {
+            if (leftScore >= 5 || rightScore >= 5) {
+                gameOver = true;
+                gameRunning = false;
+                winnerElement.textContent = leftScore >= 5 ? '左プレイヤーの勝利！' : '右プレイヤーの勝利！';
+                gameOverElement.style.display = 'block';
+            }
+        }
+
+        // ゲームリセット
+        function resetGame() {
+            leftScore = 0;
+            rightScore = 0;
+            gameOver = false;
+            gameRunning = false;
+            gameOverElement.style.display = 'none';
+            resetBall();
+            
+            // パドルを中央に配置
+            leftPaddle.y = canvas.height / 2 - paddleHeight / 2;
+            rightPaddle.y = canvas.height / 2 - paddleHeight / 2;
+        }
+
+        // 描画処理
+        function draw() {
+            // 画面をクリア
+            ctx.fillStyle = '#27ae60';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // センターライン
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // パドルを描画
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(leftPaddle.x, leftPaddle.y, leftPaddle.width, leftPaddle.height);
+            ctx.fillRect(rightPaddle.x, rightPaddle.y, rightPaddle.width, rightPaddle.height);
+
+            // ボールを描画
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // スコア更新
+            leftScoreElement.textContent = leftScore;
+            rightScoreElement.textContent = rightScore;
+        }
+
+        // ゲームループ
+        function gameLoop() {
+            if (gameRunning && !gameOver) {
+                updatePaddles();
+                updateBall();
+            } else if (!gameOver) {
+                updatePaddles(); // 一時停止中でもパドルは動かせる
+            }
+            
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ゲーム開始
+        gameLoop();
+    </script>
+</body>
+</html>
