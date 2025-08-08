@@ -119,8 +119,8 @@
             x: canvas.width / 2,
             y: canvas.height / 2,
             radius: 8,
-            dx: 5,
-            dy: 3
+            dx: 10,
+            dy: 6
         };
 
         // スコア
@@ -232,7 +232,7 @@
         function resetBall() {
             ball.x = canvas.width / 2;
             ball.y = canvas.height / 2;
-            ball.dx = Math.random() > 0.5 ? 5 : -5;
+            ball.dx = Math.random() > 0.5 ? 10 : -10;
             ball.dy = (Math.random() - 0.5) * 6;
         }
 
